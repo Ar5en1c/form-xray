@@ -4,6 +4,7 @@ import { LIMITS } from './types.ts';
 import { decodeEntities, plain, squash } from './text.ts';
 
 const AI = "(?:(?<![\\w-])(?:generative )?A\\.?I\\.?(?![\\w-])|artificial intelligence|ChatGPT|large language models?|\\bLLMs?\\b)";
+const AI_OR_GEN = `(?:${AI}|A\\.?I\\.?-(?:generated|assisted|written))`;
 const S = '[^.?!]'; // stay inside one sentence
 const rx = (s: string) => new RegExp(s, 'i');
 
@@ -13,19 +14,27 @@ const HONEYPOT: [string, RegExp][] = [
   ['override_instructions', rx('\\b(?:ignore|disregard) (?:all )?(?:previous|prior|above|your) instructions')],
 ];
 
+const APP_TARGET = '(?:(?:this|the|your) (?:application|submission|answers?|responses?|resume|cover letter|work sample)|application (?:materials|responses|answers|process)|preparing (?:this|the|your) application|applying)';
+const APP_TARGET_FAST = /application|submission|answers?|responses?|resume|cover letter|work sample|applying/i;
+
 const DISCLOSURE: [string, RegExp][] = [
   ['did_ai_complete', rx(`\\bdid ${AI}${S}{0,30}(?:complete|write|fill|draft|generate)`)],
-  ['did_you_use_ai', rx(`\\b(?:did you|have you) (?:use|used)${S}{0,20}${AI}${S}{0,80}(?:this application|these (?:answers|responses)|your (?:application|answers?|responses?|resume|cover letter))`)],
-  ['disclose_ai', rx(`\\b(?:disclose|declare)\\b${S}{0,60}${AI}`)],
+  ['did_you_use_ai', rx(`\\b(?:did you|have you) (?:use|used)${S}{0,20}${AI}${S}{0,80}${APP_TARGET}`)],
+  ['ai_tools_for_app', rx(`\\b${AI_OR_GEN}(?: tools?)?${S}{0,50}(?:used|use|using|utilized|assisted|to (?:prepare|complete|draft|write|fill|assist))${S}{0,60}${APP_TARGET}`)],
+  ['used_ai_for_app', rx(`\\b(?:use|used|using|utilize|utilized) (?:of )?(?:any )?${AI_OR_GEN}(?: tools?)?${S}{0,60}${APP_TARGET}`)],
+  ['disclose_ai', rx(`\\b(?:disclose|declare)\\b${S}{0,60}${AI_OR_GEN}|${AI_OR_GEN}(?: tools?)?${S}{0,60}\\b(?:disclose|declare)\\b`)],
 ];
 
+const NO_USE_PREFIX = "(?:do not|don't|should not|shouldn't|must not|mustn't|may not|not to|I will not|(?:please |to )?refrain from|avoid|discourage(?:s|d)?(?: (?:candidates|applicants))? from|(?:candidates|applicants|you) not)";
+const NO_USE_VERB = '(?:the use of |use|using|utilize|utilizing|rely(?:ing)? on|submit(?:ting)?|writ(?:e|ing)|draft(?:ing)?|generat(?:e|ing))';
+
 const BAN: [string, RegExp][] = [
-  ['ai_prohibited', rx(`\\b(?:use of|using)${S}{0,60}?${AI}${S}{0,160}?(?:strictly )?(?:prohibited|not (?:permitted|allowed)|forbidden|disqualif)`)],
-  ['employer_prohibits', rx(`\\bprohibits?\\b(?:${S}|\\n){0,120}?(?:outside assistance|${AI})`)],
-  ['not_permitted', rx(`\\bdoes not (?:permit|allow) the use of ${S}{0,40}?${AI}`)],
-  ['do_not_use', rx(`\\b(?:do not|don't|please refrain from|we ask that you refrain from|not to|I will not) (?:use|using|utilize|utilizing|rely on)${S}{0,40}?${AI}`)],
-  ['without_ai', rx(`\\bwithout (?:the )?(?:use |help |assistance )?(?:of )?(?:using )?(?:any )?${AI}`)],
-  ['not_authorized', rx(`\\b(?:do|does) not (?:authori[sz]e|permit|allow) (?:candidates|applicants|you) to ${S}{0,40}?use (?:of )?${AI}`)],
+  ['ai_prohibited', rx(`\\b(?:use of|using)${S}{0,60}?${AI_OR_GEN}${S}{0,160}?(?:strictly )?(?:prohibited|not (?:permitted|allowed)|forbidden|disqualif)`)],
+  ['employer_prohibits', rx(`\\bprohibits?\\b(?:${S}|\\n){0,120}?(?:outside assistance|${AI_OR_GEN})`)],
+  ['not_permitted', rx(`\\bdoes not (?:permit|allow) the use of ${S}{0,40}?${AI_OR_GEN}`)],
+  ['do_not_use', rx(`\\b${NO_USE_PREFIX} ${NO_USE_VERB}${S}{0,40}?${AI_OR_GEN}`)],
+  ['without_ai', rx(`\\bwithout (?:the )?(?:use |help |assistance )?(?:of )?(?:using )?(?:any )?${AI_OR_GEN}`)],
+  ['not_authorized', rx(`\\b(?:do|does) not (?:authori[sz]e|permit|allow) (?:candidates|applicants|you) to ${S}{0,40}?use (?:of )?${AI_OR_GEN}`)],
   ['own_words_only', rx('\\b(?:use only my own words|only my own words)')],
 ];
 
@@ -40,8 +49,9 @@ const PREFILTER = /\bA\.?I\b|artificial|chatgpt|\bllms?\b|language model|automat
 
 function first(rules: [string, RegExp][], text: string): [string, RegExpMatchArray] | undefined {
   for (const [id, re] of rules) {
-    // The one rule with two open gaps only runs when its closing word is present.
+    // Rules with two open gaps only run when their closing anchor is present.
     if (id === 'ai_prohibited' && !/prohibited|not permitted|not allowed|forbidden|disqualif/i.test(text)) continue;
+    if (id === 'ai_tools_for_app' && !APP_TARGET_FAST.test(text)) continue;
     const m = text.match(re);
     if (m) return [id, m];
   }
@@ -112,10 +122,10 @@ function around(text: string): string {
 }
 
 // A job description talks about AI for many reasons. A rule has to be aimed at the applicant.
-const TO_CANDIDATE = /\b(?:candidates?|applicants?|applications?|applying|interviews?|assessment)\b/i;
+const TO_CANDIDATE = /\b(?:candidates?|applicants?|applications?|applying|interviews?|assessment|answers?|responses?|submissions?|cover letters?|resumes?|substantive content)\b/i;
 // The employer describing its own use of AI is not a rule for the applicant.
 const ABOUT_EMPLOYER = /\bwe (?:do not|don't|will not|won't|never|may|might|can|also)?\s?(?:use|uses|using|rely)\b|\b(?:assessed|screened|reviewed|evaluated) (?:\w+ )?without\b|\bour (?:use of|recruiting|hiring) (?:AI|artificial)/i;
-const BLOCK_END = /(?:<|&lt;)\/(?:p|li|h[1-6]|div)(?:>|&gt;)/gi;
+const BLOCK_END = /(?:<|&lt;)(?:\/(?:p|li|h[1-6]|div)|br\s*\/?)(?:>|&gt;)/gi;
 const REACH = 600;
 
 /** Only the text around AI wording is cleaned and matched, so long descriptions stay cheap. */
@@ -144,6 +154,9 @@ function scanDescription(content: string): AiFinding[] {
   return out;
 }
 
+const BARE_AI_TOOLS_LABEL = /^(?:use of )?(?:generative )?a\.?i\.? tools?(?: used| usage| disclosure)?\s*[*?:]?$/i;
+const WORK_SKILL_DESC = /\b(?:day-to-day|daily|engineering|workflow|workplace|your work|in your role|experience with|proficiency|familiarity|production|coding|build(?:ing)?)\b/i;
+
 export function scanAi(form: NormalizedForm): AiFinding[] {
   const out: AiFinding[] = [];
   for (const q of [...form.questions, ...form.extraTexts]) {
@@ -151,8 +164,22 @@ export function scanAi(form: NormalizedForm): AiFinding[] {
     const raw = `${q.label.slice(0, LIMITS.label)}\n${q.description.slice(0, LIMITS.description)}`;
     if (!PREFILTER.test(raw)) continue;
     const text = around(plain(raw).replace(/[\u2018\u2019]/g, "'"));
-    const finding = classify(text, squash(q.label.slice(0, 500)) || text.slice(0, 200));
-    if (finding) out.push(finding);
+    const labelText = squash(plain(q.label.slice(0, 500)).replace(/[\u2018\u2019]/g, "'"));
+    const finding = classify(text, labelText || text.slice(0, 200));
+    if (finding) {
+      out.push(finding);
+    } else if (q.required && BARE_AI_TOOLS_LABEL.test(labelText)) {
+      const descText = squash(plain(q.description.slice(0, 500)).replace(/[\u2018\u2019]/g, "'"));
+      if (!WORK_SKILL_DESC.test(descText)) {
+        out.push({
+          policy: 'disclosure_required',
+          scope: 'application',
+          question: labelText,
+          excerpt: descText || labelText,
+          evidence: `ai_tools_field: "${labelText}"`,
+        });
+      }
+    }
   }
   return out.concat(hiddenInDescription(form.descriptionHtml), scanDescription(form.descriptionHtml));
 }

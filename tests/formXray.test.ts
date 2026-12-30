@@ -301,6 +301,63 @@ test('AI policies, interview scope, hidden HTML honeypots, and benign mentions',
   }
 });
 
+test('Soft editorial no-AI rules and required AI tools disclosure vs engineering skill controls', () => {
+  for (const content of [
+    '<p>Our hiring team asks applicants not to use AI for substantive content.</p>',
+    '<p>Please do not use AI tools to write substantive answers.</p>',
+    '<p>Refrain from using generative AI for application responses.</p>',
+    '<p>Candidates should not submit AI-generated answers.</p>',
+    '<p>We ask candidates to avoid using AI when drafting application responses.</p>',
+  ]) {
+    const r = xray(ghJob([], { content }));
+    assert.equal(r.aiPolicy, 'no_ai_allowed', content);
+    assert.equal(r.verdict, 'ai_restricted', content);
+    assert.equal(r.aiFindings[0].scope, 'application', content);
+  }
+
+  const reqBareAiTools = xray(ghJob([ghText('AI tools', true, 'input_text')]));
+  assert.equal(reqBareAiTools.aiPolicy, 'disclosure_required');
+  assert.equal(reqBareAiTools.verdict, 'ai_restricted');
+  assert.equal(reqBareAiTools.aiFindings[0].scope, 'application');
+
+  const reqDescAiTools = xray(
+    ghJob([
+      {
+        label: 'AI tools',
+        description: 'Please list any AI tools used in preparing this application.',
+        required: true,
+        fields: [{ name: 'question_3', type: 'textarea', values: [] }],
+      },
+    ]),
+  );
+  assert.equal(reqDescAiTools.aiPolicy, 'disclosure_required');
+
+  for (const qLabel of [
+    'Which AI tools did you use when preparing the application?',
+    'If you used AI tools for this application, please disclose which ones.',
+    'Were AI tools used to draft your responses?',
+  ]) {
+    const r = xray(ghJob([ghText(qLabel, false)]));
+    assert.equal(r.aiPolicy, 'disclosure_required', qLabel);
+  }
+
+  for (const neg of [
+    ghText('How do you use AI tools in your day-to-day engineering work?', true),
+    ghText('How do you use AI in your work?', true),
+    ghText('What AI tools do you use to write code or tests?', true),
+    ghText('Have you used LLMs in production applications?', true),
+    ghText('AI tools', false, 'input_text'),
+    {
+      label: 'AI tools',
+      description: 'Describe how you use AI tools in your day-to-day engineering work.',
+      required: true,
+      fields: [{ name: 'question_4', type: 'textarea', values: [] }],
+    },
+  ]) {
+    assert.equal(xray(ghJob([neg])).aiPolicy, 'none', neg.label);
+  }
+});
+
 test('Verdict precedence and oversized input truncation guard', () => {
   const must = ghSelect('Are you legally authorized to work in the United States?');
   assert.equal(xray(ghJob([must]), PROFILE).verdict, 'clear');

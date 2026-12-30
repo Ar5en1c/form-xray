@@ -92,4 +92,18 @@ test('ReDoS guard: secondary 100 KB adversarial inputs stay under 5 ms', () => {
     () => sponsorshipStance('We cannot offer '.repeat(100) + 'sponsor '.repeat(100)),
     () => sponsorshipStance(sponsorDense),
   );
+
+  const doNotUseWall = 'do not use '.repeat(9000);
+  bench100kb(
+    'do_not_use_repeat_100kb',
+    () => scanAi({ source: 'greenhouse', title: 'T', company: 'C', location: 'US', descriptionHtml: '', questions: [{ label: 'do not use '.repeat(200), description: '', required: true, custom: true, kind: 'textarea', options: [] }], extraTexts: [] }),
+    () => scanAi({ source: 'greenhouse', title: 'T', company: 'C', location: 'US', descriptionHtml: '', questions: [{ label: doNotUseWall, description: '', required: true, custom: true, kind: 'textarea', options: [] }], extraTexts: [] }),
+  );
+
+  const aiToolsAppWall = 'AI tools used '.repeat(7000) + 'application';
+  bench100kb(
+    'ai_tools_for_app_100kb',
+    () => scanAi({ source: 'greenhouse', title: 'T', company: 'C', location: 'US', descriptionHtml: '', questions: [{ label: 'AI tools used '.repeat(200) + 'application', description: '', required: true, custom: true, kind: 'textarea', options: [] }], extraTexts: [] }),
+    () => scanAi({ source: 'greenhouse', title: 'T', company: 'C', location: 'US', descriptionHtml: '', questions: [{ label: aiToolsAppWall, description: '', required: true, custom: true, kind: 'textarea', options: [] }], extraTexts: [] }),
+  );
 });
