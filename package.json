@@ -1,0 +1,51 @@
+{
+  "name": "form-xray",
+  "version": "0.1.0",
+  "description": "Zero-dependency screening question, essay, and AI policy detector for Greenhouse and Lever job forms.",
+  "license": "MIT",
+  "author": "Kuldeep Singh",
+  "type": "module",
+  "main": "./dist/formXray.js",
+  "types": "./dist/formXray.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/formXray.d.ts",
+      "default": "./dist/formXray.js"
+    },
+    "./lever": {
+      "types": "./dist/leverAdapter.d.ts",
+      "default": "./dist/leverAdapter.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcpTool.d.ts",
+      "default": "./dist/mcpTool.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "keywords": [
+    "greenhouse",
+    "lever",
+    "ats",
+    "job-application",
+    "screening",
+    "ai-policy",
+    "mcp"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc -p .",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}
